@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Documents - LLMware Document Analyzer{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4"><i class="fas fa-upload me-2"></i>Upload Documents</h1>
+            <p class="lead mb-4">Upload your documents to build your analysis library. Supported formats: TXT, MD, PDF (up to 16MB)</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Upload Form -->
+        <div class="col-md-6 mb-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-cloud-upload-alt me-2"></i>Select Files</h5>
+                </div>
+                <div class="card-body">
+                    <form id="upload-form" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label for="file-input" class="form-label">Choose Document</label>
+                            <input type="file" class="form-control" id="file-input" name="file" 
+                                   accept=".txt,.md,.pdf" required>
+                            <div class="form-text">Supported formats: .txt, .md, .pdf (max 16MB)</div>
+                        </div>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary" id="upload-btn">
+                                <i class="fas fa-upload me-2"></i>Upload Document
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Progress Bar -->
+                    <div id="upload-progress" class="mt-3" style="display: none;">
+                        <div class="progress">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                 role="progressbar" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Upload Result -->
+                    <div id="upload-result" class="mt-3"></div>
+                </div>
+            </div>
+
+            <!-- Drag & Drop Area -->
+            <div class="card mt-4">
+                <div class="card-body text-center p-4" id="drop-zone">
+                    <i class="fas fa-file-upload fa-3x text-muted mb-3"></i>
+                    <h5>Drag & Drop Files Here</h5>
+                    <p class="text-muted mb-0">Or click to select files</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upload Analysis -->
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Document Analysis</h5>
+                </div>
+                <div class="card-body">
+                    <div id="analysis-result">
+                        <div class="text-center text-muted">
+                            <i class="fas fa-info-circle fa-2x mb-3"></i>
+                            <p>Upload a document to see its analysis</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upload Tips -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-lightbulb me-2"></i>Tips</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-unstyled mb-0">
+                        <li class="mb-2">
+                            <i class="fas fa-check text-success me-2"></i>
+                            Text files (.txt) work best for analysis
+                        </li>
+                        <li class="mb-2">
+                            <i class="fas fa-check text-success me-2"></i>
+                            Markdown files (.md) are fully supported
+                        </li>
+                        <li class="mb-2">
+                            <i class="fas fa-check text-success me-2"></i>
+                            PDF files will be processed automatically
+                        </li>
+                        <li class="mb-0">
+                            <i class="fas fa-check text-success me-2"></i>
+                            Files are added to your searchable library
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Uploads -->
+    <div class="row mt-5">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>Recent Uploads</h5>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="refreshUploads()">
+                        <i class="fas fa-sync-alt"></i> Refresh
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="recent-uploads">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    loadRecentUploads();
+    
+    // Handle file upload form
+    $('#upload-form').submit(function(e) {
+        e.preventDefault();
+        uploadFile();
+    });
+    
+    // Handle drag and drop
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    
+    dropZone.addEventListener('click', () => fileInput.click());
+    
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-primary', 'bg-light');
+    });
+    
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-primary', 'bg-light');
+    });
+    
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-primary', 'bg-light');
+        
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            fileInput.files = files;
+            uploadFile();
+        }
+    });
+});
+
+function uploadFile() {
+    const form = document.getElementById('upload-form');
+    const formData = new FormData(form);
+    const uploadBtn = $('#upload-btn');
+    const progressBar = $('#upload-progress');
+    const resultDiv = $('#upload-result');
+    
+    // Show progress
+    uploadBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-2"></i>Uploading...');
+    progressBar.show();
+    resultDiv.empty();
+    
+    // Simulate progress
+    let progress = 0;
+    const progressInterval = setInterval(() => {
+        progress += Math.random() * 20;
+        if (progress > 90) progress = 90;
+        $('.progress-bar').css('width', progress + '%');
+    }, 200);
+    
+    $.ajax({
+        url: '/api/upload',
+        type: 'POST',
+        data: formData,
+        processData: false,
+        contentType: false,
+        success: function(response) {
+            clearInterval(progressInterval);
+            $('.progress-bar').css('width', '100%');
+            
+            setTimeout(() => {
+                progressBar.hide();
+                showUploadResult(response, 'success');
+                showAnalysis(response.analysis);
+                loadRecentUploads();
+                form.reset();
+            }, 500);
+        },
+        error: function(xhr) {
+            clearInterval(progressInterval);
+            progressBar.hide();
+            const error = xhr.responseJSON ? xhr.responseJSON.error : 'Upload failed';
+            showUploadResult({error: error}, 'error');
+        },
+        complete: function() {
+            uploadBtn.prop('disabled', false).html('<i class="fas fa-upload me-2"></i>Upload Document');
+        }
+    });
+}
+
+function showUploadResult(result, type) {
+    const resultDiv = $('#upload-result');
+    let html = '';
+    
+    if (type === 'success') {
+        html = `<div class="alert alert-success">
+            <i class="fas fa-check-circle me-2"></i>
+            <strong>Success!</strong> ${result.message}
+        </div>`;
+    } else {
+        html = `<div class="alert alert-danger">
+            <i class="fas fa-exclamation-circle me-2"></i>
+            <strong>Error:</strong> ${result.error}
+        </div>`;
+    }
+    
+    resultDiv.html(html);
+}
+
+function showAnalysis(analysis) {
+    if (!analysis || analysis.error) {
+        return;
+    }
+    
+    const analysisDiv = $('#analysis-result');
+    const keywords = analysis.keywords.length > 0 ? analysis.keywords.join(', ') : 'None found';
+    
+    const html = `
+        <div class="row g-3">
+            <div class="col-6">
+                <div class="text-center">
+                    <h4 class="text-primary">${analysis.word_count}</h4>
+                    <small class="text-muted">Words</small>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="text-center">
+                    <h4 class="text-success">${analysis.char_count}</h4>
+                    <small class="text-muted">Characters</small>
+                </div>
+            </div>
+            <div class="col-12">
+                <h6>Keywords Found:</h6>
+                <p class="text-muted">${keywords}</p>
+            </div>
+            <div class="col-12">
+                <h6>Preview:</h6>
+                <p class="text-muted small">${analysis.preview}</p>
+            </div>
+        </div>
+    `;
+    
+    analysisDiv.html(html);
+}
+
+function loadRecentUploads() {
+    $.get('/api/documents', function(data) {
+        const uploadsDiv = $('#recent-uploads');
+        
+        if (data.documents && data.documents.length > 0) {
+            let html = '<div class="row">';
+            data.documents.slice(-5).reverse().forEach(function(doc) {
+                const keywords = doc.keywords.length > 0 ? doc.keywords.slice(0, 3).join(', ') : 'No keywords';
+                html += `
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h6 class="card-title">${doc.filename}</h6>
+                                <p class="card-text small text-muted">
+                                    <i class="fas fa-file-alt me-1"></i> ${doc.word_count} words
+                                    <span class="mx-2">•</span>
+                                    <i class="fas fa-tags me-1"></i> ${keywords}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            uploadsDiv.html(html);
+        } else {
+            uploadsDiv.html('<p class="text-muted text-center">No documents uploaded yet.</p>');
+        }
+    }).fail(function() {
+        $('#recent-uploads').html('<p class="text-danger text-center">Failed to load recent uploads.</p>');
+    });
+}
+
+function refreshUploads() {
+    loadRecentUploads();
+}
+</script>
+{% endblock %}

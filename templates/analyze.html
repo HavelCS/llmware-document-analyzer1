@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+
+{% block title %}Analyze Documents - LLMware Document Analyzer{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Document Analysis</h1>
+            <p class="lead mb-4">View detailed analysis of all documents in your library</p>
+        </div>
+    </div>
+
+    <!-- Summary Statistics -->
+    <div class="row mb-5">
+        <div class="col-md-3 col-sm-6 mb-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="card-title">Total Documents</h6>
+                            <h3 class="mb-0" id="summary-docs">-</h3>
+                        </div>
+                        <i class="fas fa-file-alt fa-2x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6 mb-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="card-title">Total Words</h6>
+                            <h3 class="mb-0" id="summary-words">-</h3>
+                        </div>
+                        <i class="fas fa-font fa-2x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6 mb-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="card-title">Avg Words/Doc</h6>
+                            <h3 class="mb-0" id="summary-avg">-</h3>
+                        </div>
+                        <i class="fas fa-calculator fa-2x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6 mb-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="card-title">Unique Keywords</h6>
+                            <h3 class="mb-0" id="summary-keywords">-</h3>
+                        </div>
+                        <i class="fas fa-tags fa-2x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Documents Table -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-table me-2"></i>Document Details</h5>
+                    <button class="btn btn-sm btn-outline-primary" onclick="refreshAnalysis()">
+                        <i class="fas fa-sync-alt"></i> Refresh
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="documents-table">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading document analysis...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Keyword Analysis -->
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-tag me-2"></i>Top Keywords</h5>
+                </div>
+                <div class="card-body">
+                    <div id="keywords-analysis">
+                        <div class="text-center">
+                            <div class="spinner-border spinner-border-sm" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Document Sizes</h5>
+                </div>
+                <div class="card-body">
+                    <div id="size-analysis">
+                        <div class="text-center">
+                            <div class="spinner-border spinner-border-sm" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    loadAnalysis();
+});
+
+function loadAnalysis() {
+    $.get('/api/documents', function(data) {
+        if (data.documents && data.documents.length > 0) {
+            displaySummaryStats(data.documents);
+            displayDocumentsTable(data.documents);
+            displayKeywordAnalysis(data.documents);
+            displaySizeAnalysis(data.documents);
+        } else {
+            showNoDocuments();
+        }
+    }).fail(function() {
+        showError();
+    });
+}
+
+function displaySummaryStats(documents) {
+    const totalDocs = documents.length;
+    const totalWords = documents.reduce((sum, doc) => sum + (doc.word_count || 0), 0);
+    const avgWords = totalDocs > 0 ? Math.round(totalWords / totalDocs) : 0;
+    
+    // Collect unique keywords
+    const allKeywords = new Set();
+    documents.forEach(doc => {
+        if (doc.keywords) {
+            doc.keywords.forEach(keyword => allKeywords.add(keyword.toLowerCase()));
+        }
+    });
+    
+    $('#summary-docs').text(totalDocs.toLocaleString());
+    $('#summary-words').text(totalWords.toLocaleString());
+    $('#summary-avg').text(avgWords.toLocaleString());
+    $('#summary-keywords').text(allKeywords.size);
+}
+
+function displayDocumentsTable(documents) {
+    let html = '<div class="table-responsive">';
+    html += '<table class="table table-hover">';
+    html += '<thead class="table-dark">';
+    html += '<tr><th>Filename</th><th>Words</th><th>Characters</th><th>Keywords</th><th>Preview</th></tr>';
+    html += '</thead><tbody>';
+    
+    documents.forEach(doc => {
+        const keywords = doc.keywords && doc.keywords.length > 0 
+            ? doc.keywords.slice(0, 3).join(', ') 
+            : 'None';
+        const preview = doc.preview ? doc.preview.substring(0, 100) + '...' : 'No preview';
+        
+        html += `<tr>
+            <td><strong>${doc.filename}</strong></td>
+            <td><span class="badge bg-primary">${(doc.word_count || 0).toLocaleString()}</span></td>
+            <td><span class="badge bg-success">${(doc.char_count || 0).toLocaleString()}</span></td>
+            <td><small class="text-muted">${keywords}</small></td>
+            <td><small class="text-muted">${preview}</small></td>
+        </tr>`;
+    });
+    
+    html += '</tbody></table></div>';
+    $('#documents-table').html(html);
+}
+
+function displayKeywordAnalysis(documents) {
+    const keywordCount = {};
+    
+    documents.forEach(doc => {
+        if (doc.keywords) {
+            doc.keywords.forEach(keyword => {
+                const key = keyword.toLowerCase();
+                keywordCount[key] = (keywordCount[key] || 0) + 1;
+            });
+        }
+    });
+    
+    const sortedKeywords = Object.entries(keywordCount)
+        .sort(([,a], [,b]) => b - a)
+        .slice(0, 10);
+    
+    let html = '';
+    if (sortedKeywords.length > 0) {
+        sortedKeywords.forEach(([keyword, count]) => {
+            const percentage = Math.round((count / documents.length) * 100);
+            html += `
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-medium">${keyword}</span>
+                        <small class="text-muted">${count} docs (${percentage}%)</small>
+                    </div>
+                    <div class="progress" style="height: 6px;">
+                        <div class="progress-bar" role="progressbar" style="width: ${percentage}%"></div>
+                    </div>
+                </div>
+            `;
+        });
+    } else {
+        html = '<p class="text-muted">No keywords found in documents.</p>';
+    }
+    
+    $('#keywords-analysis').html(html);
+}
+
+function displaySizeAnalysis(documents) {
+    const sizes = documents.map(doc => ({
+        name: doc.filename,
+        words: doc.word_count || 0
+    })).sort((a, b) => b.words - a.words);
+    
+    let html = '';
+    if (sizes.length > 0) {
+        const maxWords = Math.max(...sizes.map(s => s.words));
+        
+        sizes.slice(0, 8).forEach(doc => {
+            const percentage = maxWords > 0 ? Math.round((doc.words / maxWords) * 100) : 0;
+            html += `
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-medium text-truncate me-2">${doc.name}</span>
+                        <small class="text-muted">${doc.words.toLocaleString()} words</small>
+                    </div>
+                    <div class="progress" style="height: 8px;">
+                        <div class="progress-bar bg-info" role="progressbar" style="width: ${percentage}%"></div>
+                    </div>
+                </div>
+            `;
+        });
+    } else {
+        html = '<p class="text-muted">No documents to analyze.</p>';
+    }
+    
+    $('#size-analysis').html(html);
+}
+
+function showNoDocuments() {
+    $('#documents-table').html(`
+        <div class="text-center py-5">
+            <i class="fas fa-file-alt fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">No Documents Found</h5>
+            <p class="text-muted">Upload some documents to see analysis results.</p>
+            <a href="/upload" class="btn btn-primary">
+                <i class="fas fa-upload me-2"></i>Upload Documents
+            </a>
+        </div>
+    `);
+    
+    $('#keywords-analysis, #size-analysis').html('<p class="text-muted">No data available.</p>');
+}
+
+function showError() {
+    $('#documents-table').html(`
+        <div class="text-center py-5">
+            <i class="fas fa-exclamation-triangle fa-3x text-danger mb-3"></i>
+            <h5 class="text-danger">Error Loading Analysis</h5>
+            <p class="text-muted">Failed to load document analysis. Please try again.</p>
+            <button class="btn btn-outline-primary" onclick="loadAnalysis()">
+                <i class="fas fa-sync-alt me-2"></i>Retry
+            </button>
+        </div>
+    `);
+}
+
+function refreshAnalysis() {
+    loadAnalysis();
+}
+</script>
+{% endblock %}
