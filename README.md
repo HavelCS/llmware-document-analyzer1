@@ -1,4 +1,4 @@
-# 🧠 LLMware Document Analyzer
+# 🧠 DocuLens
 
 **A complete AI-powered document analysis platform with web interface and CLI tools**
 
